@@ -1,0 +1,33 @@
+{
+  "size": 64,
+  "frames": 52,
+  "r": 0.15,
+  "domain": [
+    -1,
+    1
+  ],
+  "boundary": "periodic",
+  "normalization": "(T_K-300)/100",
+  "splits": {
+    "train": {
+      "seed": 42,
+      "count": 2000
+    },
+    "validation": {
+      "seed": 43,
+      "count": 200
+    },
+    "test_id": {
+      "seed": 44,
+      "count": 200
+    },
+    "test_ood": {
+      "seed": 45,
+      "count": 200
+    },
+    "demo": {
+      "seed": 46,
+      "count": 20
+    }
+  }
+}

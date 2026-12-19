@@ -1,0 +1,32 @@
+{
+  "train": {
+    "count": 2000,
+    "max_drift_K": 2.9802322387695312e-06,
+    "max_violation_K": 0.0,
+    "max_variance_growth": 0.0
+  },
+  "validation": {
+    "count": 200,
+    "max_drift_K": 4.470348358154297e-06,
+    "max_violation_K": 0.0,
+    "max_variance_growth": 0.0
+  },
+  "test_id": {
+    "count": 200,
+    "max_drift_K": 2.9802322387695312e-06,
+    "max_violation_K": 0.0,
+    "max_variance_growth": 0.0
+  },
+  "test_ood": {
+    "count": 200,
+    "max_drift_K": 3.725290298461914e-07,
+    "max_violation_K": 0.0,
+    "max_variance_growth": 0.0
+  },
+  "demo": {
+    "count": 20,
+    "max_drift_K": 2.2351741790771484e-06,
+    "max_violation_K": 0.0,
+    "max_variance_growth": 0.0
+  }
+}
