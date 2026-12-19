@@ -50,10 +50,7 @@ def correction_loss(
 
         normalized_endpoint = zt + (1 - tau) * velocity
     else:
-        tau = residual.new_zeros((len(residual), 1, 1, 1))
-        z = torch.zeros_like(residual)
-
-        normalized_endpoint = model(z, tau, state, prediction)
+        normalized_endpoint = model.regress(state, prediction)
         regression_loss = F.mse_loss(normalized_endpoint, normalized_residual)
 
     residual_hat = model.denormalize(normalized_endpoint)

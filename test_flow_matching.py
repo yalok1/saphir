@@ -28,8 +28,11 @@ from physics.simulator import initial_fields, simulate
 class ConstantVelocity(nn.Module):
     """Возвращает известное поле для проверки интегратора."""
 
-    def forward(self, z, tau, state, prediction):
+    def forward(self, inputs):
         """Задаёт скорость, линейно зависящую от времени."""
+
+        z = inputs[:, :1]
+        tau = inputs[:, 3:4]
 
         return torch.ones_like(z) * (1 + tau)
 
@@ -90,10 +93,16 @@ class TestFlowMatching(unittest.TestCase):
             all(layer.padding_mode == "circular" for layer in convolutions[:-1])
         )
 
+        for layer in (model.network.up2, model.network.up1):
+            self.assertIsInstance(layer, nn.ConvTranspose2d)
+            self.assertTrue(torch.isfinite(layer.weight.grad).all())
+            self.assertGreater(float(layer.weight.grad.abs().sum()), 0)
+
     def test_euler_steps_and_shared_noise(self):
         """Сверяет 1/5/10 шагов с аналитической суммой и одинаковым начальным шумом."""
 
-        model = ConstantVelocity()
+        model = FlowCorrector(base_channels=2)
+        model.network = ConstantVelocity()
         for steps in (1, 5, 10):
             generator = torch.Generator().manual_seed(19)
             z0 = torch.randn(self.state.shape, generator=generator)
@@ -170,6 +179,66 @@ class TestFlowMatching(unittest.TestCase):
         self.assertGreater(float(gradient.abs().sum()), 0)
         self.assertEqual(float(losses["fm_loss"]), 0)
         self.assertFalse(losses["pde_loss"].requires_grad)
+
+    def test_regression_uses_only_state_and_prediction(self):
+        """Проверяет двухканальный вход регрессии в обучении и при коррекции."""
+
+        model = FlowCorrector(base_channels=2, mode="regression").eval()
+        model.residual_mean.fill_(0.03)
+        model.residual_std.fill_(0.2)
+        prediction = self.state + 0.01
+        target = self.state + 0.2
+        observed_inputs = []
+
+        def capture_inputs(module, inputs):
+            """Сохраняет фактический вход первой свёртки U-Net."""
+
+            observed_inputs.append(inputs[0].detach().clone())
+
+        handle = model.network.encoder1[0].register_forward_pre_hook(capture_inputs)
+        self.addCleanup(handle.remove)
+
+        residual = model.regress(self.state, prediction)
+        losses = correction_loss(model, self.state, prediction, target)
+        corrected = model.correct(self.state, self.state, prediction)
+        expected_loss = (residual - model.normalize(target - prediction)).square().mean()
+        expected_inputs = torch.cat((self.state, prediction), dim=1)
+
+        self.assertEqual(model.network.encoder1[0].in_channels, 2)
+        self.assertEqual(len(observed_inputs), 3)
+        for inputs in observed_inputs:
+            torch.testing.assert_close(inputs, expected_inputs)
+
+        torch.testing.assert_close(losses["regression_loss"], expected_loss)
+        torch.testing.assert_close(corrected, prediction + model.denormalize(residual))
+
+    def test_checkpoint_restores_both_unet_modes(self):
+        """Сверяет прогноз после загрузки весов двух- и четырёхканального U-Net."""
+
+        prediction = self.state + 0.01
+        for mode in ("flow", "regression"):
+            with self.subTest(mode=mode):
+                model = FlowCorrector(base_channels=2, mode=mode).eval()
+                model.residual_mean.fill_(0.03)
+                model.residual_std.fill_(0.2)
+                path = self.root / f"{mode}_checkpoint.pt"
+                checkpoint = {
+                    "model_config": {"base_channels": 2, "mode": mode},
+                    "model_state": model.state_dict(),
+                }
+                torch.save(checkpoint, path)
+
+                expected = model.correct(
+                    self.state, self.state, prediction,
+                    generator=torch.Generator().manual_seed(17),
+                )
+                restored, _ = load_checkpoint(path)
+                actual = restored.correct(
+                    self.state, self.state, prediction,
+                    generator=torch.Generator().manual_seed(17),
+                )
+
+                torch.testing.assert_close(actual, expected)
 
     def test_statistics_use_train_only(self):
         """Отличающаяся validation не влияет на статистики train residual."""

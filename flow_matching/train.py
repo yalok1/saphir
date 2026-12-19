@@ -8,6 +8,8 @@ from pathlib import Path
 import torch
 from torch import nn
 
+from tqdm import tqdm, trange
+
 from physics.generate_dataset import batches
 
 from .model import FlowCorrector
@@ -166,7 +168,7 @@ def fit(model, predict, root, output_dir, config=None, on_epoch=None, metadata=N
         [] if device.type == "cpu" else [device.index or torch.cuda.current_device()]
     )
 
-    for epoch in range(1, config.epochs + 1):
+    for epoch in trange(1, config.epochs + 1):
         train_scores = run_epoch(
             model,
             predict,
